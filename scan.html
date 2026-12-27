@@ -23,6 +23,8 @@ ul{list-style:none;margin:0;padding:0}li{display:grid;grid-template-columns:1fr 
 li button{min-height:44px;padding:0 12px;font-size:14px;font-weight:400}
 .k{display:block;text-align:center;line-height:52px;border-radius:6px;border:1px solid var(--dim);text-decoration:none;margin-top:14px}
 #foot{position:fixed;inset:auto 0 0;background:var(--bg);padding:10px 16px 16px;border-top:1px solid var(--dim)}#go{display:block;width:100%;max-width:608px;margin:auto;border-radius:6px}
+#box{position:fixed;inset:0;z-index:5;background:var(--bg);display:grid;place-content:center;justify-items:stretch;gap:12px;padding:24px;text-align:center}
+#box iframe{position:absolute;inset:0;width:100%;height:100%;border:0}#box button{border:1px solid var(--ink);border-radius:6px;padding:0 16px}
 [hidden]{display:none!important}
 </style></head><body>
 <div id="mode" role="group" aria-label="使う場面"><button data-m="want">本屋で照合</button><button data-m="have">手元の紙の本</button></div>
@@ -30,6 +32,8 @@ li button{min-height:44px;padding:0 12px;font-size:14px;font-weight:400}
 <p id="msg" aria-live="polite"></p>
 <ul id="list"></ul>
 <a class="k" id="search">バーコードがない本を書名で探す</a>
+<button class="k" id="inside" style="width:100%" hidden>登録の画面を、この画面の中で開くようにする</button>
+<div id="box" hidden><p id="bmsg" aria-live="polite"></p><button id="full" hidden>別の画面で開く</button><button id="retry" hidden>もう一度ためす</button></div>
 <div id="foot" hidden><button id="go"></button></div>
 <script>{
 const GAS = 'https://script.google.com/macros/s/AKfycbzXJ_70cdqKZs3xrDi5w9MQ3WJnpltREOMHVZTsEhDQ2oAzzPMsulT_txI2apDx33NX/exec';
@@ -46,6 +50,7 @@ if (h) {
   S.mode = h[1];
   const done = (h[2] || '').split(',');
   S[h[1]] = S[h[1]].filter(b => !done.includes(b.n));
+  last = done.pop() || ''; // 戻った直後に、まだ写っている同じ本をまた読まないように
   history.replaceState(null, '', location.pathname); save();
 }
 
@@ -53,8 +58,37 @@ function send() {
   const L = S[S.mode].slice(0, MAX);
   if (!L.length) return;
   if (!navigator.onLine) return say('通信できません。読んだ本は残してあるので、つながってから押してください。');
-  stop(); location.href = GAS + '?m=' + S.mode + '&i=' + L.map(b => b.n).join(',');
+  open('?m=' + S.mode + '&i=' + L.map(b => b.n).join(','));
 }
+
+// 登録用のページは、この画面の中に重ねて出す（Googleの青い帯が出ない）。
+// ブラウザがよそのCookieを止めていると中では開けないので、そのときは別の画面で開く。
+let frame = null, timer = 0, now = '';
+function open(q) {
+  stop(); now = q;
+  if (S.full) { location.href = GAS + q; return; }
+  if ($('box').hidden) history.pushState({ box: 1 }, '');
+  shut(); $('box').hidden = false; $('bmsg').textContent = '開いています…';
+  frame = document.createElement('iframe'); frame.title = '本棚に登録'; frame.style.visibility = 'hidden';
+  frame.onload = () => { clearTimeout(timer); timer = setTimeout(fail, 5000); };
+  timer = setTimeout(fail, 20000);
+  frame.src = GAS + q + '&e=1'; $('box').append(frame);
+}
+function shut() { clearTimeout(timer); if (frame) frame.remove(); frame = null; $('box').hidden = $('full').hidden = $('retry').hidden = true; }
+function fail() {
+  frame.remove(); frame = null;
+  $('bmsg').textContent = 'この画面の中では開けませんでした。Braveなら、上のライオンのマークから、このサイトのCookieを許可すると開けます。';
+  $('full').hidden = $('retry').hidden = false;
+}
+addEventListener('message', e => {
+  if (!frame || !e.data || e.data.shelf !== 1 || !/^https:\/\/[\w-]+\.googleusercontent\.com$/.test(e.origin)) return;
+  if (e.data.ready) { clearTimeout(timer); frame.onload = null; frame.style.visibility = ''; }
+  if (Array.isArray(e.data.next)) { S[S.mode] = S[S.mode].filter(b => !e.data.next.includes(b.n)); save(); history.back(); }
+});
+addEventListener('popstate', () => { if (!$('box').hidden) { shut(); draw(); start(); } });
+$('full').onclick = () => { S.full = true; save(); location.href = GAS + now; };
+$('retry').onclick = () => open(now);
+$('inside').onclick = () => { S.full = false; save(); draw(); };
 function draw() {
   const L = S[S.mode], have = S.mode === 'have';
   document.querySelectorAll('#mode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === S.mode));
@@ -66,7 +100,7 @@ function draw() {
   }));
   $('foot').hidden = !L.length;
   $('go').textContent = Math.min(L.length, MAX) + '冊を' + (have ? '確認して登録へ' : '本棚と照合') + (L.length > MAX ? '（残りは次に）' : '');
-  $('search').href = GAS + '?m=' + S.mode;
+  $('search').href = GAS + '?m=' + S.mode; $('inside').hidden = !S.full;
 }
 async function title(b) {
   try {
@@ -91,7 +125,7 @@ function stop() {
   stream = null; $('v').srcObject = null; $('start').hidden = false;
 }
 async function start() {
-  if (stream) return;
+  if (stream || !$('box').hidden) return;
   try {
     if (!('BarcodeDetector' in window) || !(await BarcodeDetector.getSupportedFormats()).includes('ean_13')) return say('このブラウザではバーコードを読めません。下の「書名で探す」を使ってください。');
     const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } } });
@@ -106,6 +140,7 @@ async function start() {
   }
 }
 $('mode').onclick = e => { const m = e.target.dataset.m; if (m) { S.mode = m; last = ''; save(); draw(); start(); } };
+$('search').onclick = e => { e.preventDefault(); open('?m=' + S.mode); };
 $('start').onclick = start; $('go').onclick = send;
 document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else start(); });
 addEventListener('pageshow', e => { if (e.persisted) { last = ''; try { S = Object.assign(S, JSON.parse(localStorage.getItem('scan'))); } catch {} draw(); start(); } });
