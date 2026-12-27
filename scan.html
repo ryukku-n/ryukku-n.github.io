@@ -55,8 +55,15 @@ if (h) {
 }
 
 // 本棚の「図書館の貸出状況」から来たとき：#show=ISBN の本を、照合の画面ですぐ開く
-const one = (location.hash.match(/^#show=(\d{13})$/) || [])[1];
-if (one) { S.mode = 'want'; history.replaceState(null, '', location.pathname); save(); }
+// スキャン画面がすでに開いていると、読み込み直しは起きず # だけが変わるので、popstate からも呼ぶ
+function jump() {
+  const n = (location.hash.match(/^#show=(\d{13})$/) || [])[1];
+  if (!n) return false;
+  history.replaceState(null, '', location.pathname);
+  if (!isIsbn(n)) return false;
+  S.mode = 'want'; save(); shut(); draw(); open('?m=want&i=' + n);
+  return true;
+}
 
 function send() {
   const L = S[S.mode].slice(0, MAX);
@@ -89,7 +96,7 @@ addEventListener('message', e => {
   if (e.data.ready) { clearTimeout(timer); frame.onload = null; frame.style.visibility = ''; }
   if (Array.isArray(e.data.next)) { S[S.mode] = S[S.mode].filter(b => !e.data.next.includes(b.n)); save(); history.back(); }
 });
-addEventListener('popstate', () => { if (!$('box').hidden) { shut(); draw(); start(); } });
+addEventListener('popstate', () => { if (jump()) return; if (!$('box').hidden) { shut(); draw(); start(); } });
 $('full').onclick = () => { S.full = true; save(); location.href = GAS + now; };
 $('retry').onclick = () => open(now);
 $('inside').onclick = () => { S.full = false; save(); draw(); };
@@ -148,5 +155,5 @@ $('search').onclick = e => { e.preventDefault(); open('?m=' + S.mode); };
 $('start').onclick = start; $('go').onclick = send;
 document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else start(); });
 addEventListener('pageshow', e => { if (e.persisted) { last = ''; try { S = Object.assign(S, JSON.parse(localStorage.getItem('scan'))); } catch {} draw(); start(); } });
-draw(); if (one && isIsbn(one)) open('?m=want&i=' + one); else start();
+draw(); if (!jump()) start();
 }</script></body></html>
