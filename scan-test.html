@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>スキャンの試し</title>
+<!-- カメラで本のバーコードが読めるかを確かめるだけの画面。どこにも登録しない。書名はopenBDから引く。 -->
+<style>
+:root{color-scheme:light dark}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:640px;padding:16px;font:16px/1.6 sans-serif;background:light-dark(#f4f1ea,#191615);color:light-dark(#211a17,#f1ebe4)}
+h1{font-size:20px;margin:0 0 12px}
+video{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:#000;border-radius:6px}
+button{width:100%;min-height:56px;margin:12px 0;border:0;border-radius:6px;font:700 18px sans-serif;background:light-dark(#211a17,#f1ebe4);color:light-dark(#fff,#191615)}
+li{margin-bottom:8px}small{opacity:.75}
+[hidden]{display:none}
+</style></head><body>
+<h1>スキャンの試し（登録はしません）</h1>
+<video id="v" playsinline muted hidden></video>
+<button id="go">カメラを始める</button>
+<p id="msg" aria-live="polite">本の裏の、978で始まる上のバーコードを写してください。</p>
+<ol id="list" reversed></ol>
+<script>
+const $ = i => document.getElementById(i), seen = new Set();
+const say = t => { $('msg').textContent = t; };
+const isIsbn = s => /^97[89]\d{10}$/.test(s) && [...s].reduce((n, c, i) => n + c * (i % 2 ? 3 : 1), 0) % 10 === 0;
+let stream = null;
+function stop() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; $('v').hidden = true; $('go').textContent = 'カメラを始める';
+}
+async function found(isbn) {
+  seen.add(isbn);
+  if (navigator.vibrate) navigator.vibrate(80);
+  const li = document.createElement('li'), small = document.createElement('small');
+  li.textContent = '書名を調べています…';
+  $('list').prepend(li);
+  try {
+    const r = await fetch('https://api.openbd.jp/v1/get?isbn=' + isbn);
+    if (!r.ok) throw 0;
+    const b = (await r.json())[0];
+    li.textContent = b ? b.summary.title + ' ' + b.summary.volume : '書名が見つかりません';
+  } catch { li.textContent = '書名を調べられませんでした（通信）'; }
+  small.textContent = ' ' + isbn;
+  li.append(small);
+}
+$('go').onclick = async () => {
+  if (stream) return stop();
+  try {
+    if (!('BarcodeDetector' in window) || !(await BarcodeDetector.getSupportedFormats()).includes('ean_13')) return say('このブラウザにはバーコードを読む機能がありません。この文をClaudeに伝えてください。');
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } } });
+  } catch (e) { return say('カメラを使えません（' + e.name + '）。この文をClaudeに伝えてください。'); }
+  $('v').srcObject = stream; $('v').hidden = false; await $('v').play();
+  $('go').textContent = '止める';
+  const d = new BarcodeDetector({ formats: ['ean_13'] }), mine = stream;
+  while (stream === mine) {
+    try {
+      for (const c of await d.detect($('v'))) if (isIsbn(c.rawValue) && !seen.has(c.rawValue)) { found(c.rawValue); say(seen.size + '冊読めました。続けて写せます。'); }
+    } catch {}
+    await new Promise(r => setTimeout(r, 150));
+  }
+};
+document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
+</script></body></html>
