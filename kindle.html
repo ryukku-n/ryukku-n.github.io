@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Kindleで開く</title>
+<!-- kindle.html#商品番号 で開くと、AndroidのKindleアプリでその本を開く。番号は # の後ろなので、サーバーには送られない。 -->
+<style>
+:root{color-scheme:light dark}
+body{margin:0;min-height:100vh;display:grid;place-content:center;gap:16px;padding:24px;text-align:center;font:16px/1.6 sans-serif;background:light-dark(#f4f1ea,#191615);color:light-dark(#211a17,#f1ebe4)}
+a{display:block;padding:14px 32px;border:1px solid;border-radius:6px;color:inherit;text-decoration:none;font-weight:700}
+#go{font-size:20px;background:light-dark(#211a17,#f1ebe4);color:light-dark(#fff,#191615)}
+[hidden]{display:none}
+</style></head><body>
+<a id="go" hidden>Kindleアプリで開く</a>
+<a id="web" hidden>ブラウザで読む</a>
+<p id="ng" hidden>本の番号がありません。</p>
+<script>
+const n = location.hash.slice(1), $ = i => document.getElementById(i);
+if (/^[A-Z0-9]{10}$/.test(n)) {
+  const app = 'intent://book/?action=open&asin=' + n + '#Intent;scheme=kindle;package=com.amazon.kindle;end';
+  $('go').href = app;
+  $('web').href = 'https://read.amazon.co.jp/?asin=' + n;
+  $('go').hidden = $('web').hidden = false;
+  if (/Android/.test(navigator.userAgent)) location.href = app;
+} else $('ng').hidden = false;
+</script></body></html>
