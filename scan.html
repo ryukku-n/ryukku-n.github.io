@@ -31,7 +31,7 @@ li button{min-height:44px;padding:0 12px;font-size:14px;font-weight:400}
 <div id="cam"><video id="v" playsinline muted></video><button id="start">カメラを始める</button></div>
 <p id="msg" aria-live="polite"></p>
 <ul id="list"></ul>
-<a class="k" id="search">バーコードがない本を書名で探す</a>
+<a class="k" id="search">バーコードがない本を入れる（ISBN・書名）</a>
 <button class="k" id="inside" style="width:100%" hidden>登録の画面を、この画面の中で開くようにする</button>
 <div id="box" hidden><p id="bmsg" aria-live="polite"></p><button id="full" hidden>別の画面で開く</button><button id="retry" hidden>もう一度ためす</button></div>
 <div id="foot" hidden><button id="go"></button></div>
@@ -138,7 +138,7 @@ function stop() {
 async function start() {
   if (stream || !$('box').hidden) return;
   try {
-    if (!('BarcodeDetector' in window) || !(await BarcodeDetector.getSupportedFormats()).includes('ean_13')) return say('このブラウザではバーコードを読めません。下の「書名で探す」を使ってください。');
+    if (!('BarcodeDetector' in window) || !(await BarcodeDetector.getSupportedFormats()).includes('ean_13')) return say('このブラウザではバーコードを読めません。下の「バーコードがない本を入れる」を使ってください。');
     const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } } });
     if (stream || document.hidden) return s.getTracks().forEach(t => t.stop());
     stream = s; $('v').srcObject = s; await $('v').play();
