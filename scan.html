@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>本をスキャン</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23211a17'/><path d='M7 8v16M11 8v16M14 8v16M19 8v16M22 8v16M25 8v16' stroke='%23f1ebe4' stroke-width='2'/></svg>">
+<!-- バーコードを読み、ISBNだけを登録用のページ（本人のGoogleアカウントでしか開けない）に渡す。鍵やトークンは置かない。
+     読んだ本は登録が済むまでこの端末に残る。書名はopenBDから引く。 -->
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#dfe3e2,#191615);--ink:light-dark(#211a17,#f1ebe4);--dim:light-dark(#574d47,#b5aaa1);--panel:light-dark(#fff,#282220)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0 auto;max-width:640px;padding:12px 16px 110px;font:16px/1.5 sans-serif;background:var(--bg);color:var(--ink)}
+#mode{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--ink);border-radius:6px;overflow:hidden;margin-bottom:12px}
+button,.k{min-height:52px;border:0;font:700 17px sans-serif;background:var(--panel);color:var(--ink);cursor:pointer}
+#mode [aria-pressed=true],#go{background:var(--ink);color:var(--bg)}
+#cam{position:relative;background:#000;border-radius:6px;overflow:hidden;aspect-ratio:4/3;max-height:52vh;width:100%}
+video{display:block;width:100%;height:100%;object-fit:cover}
+#cam::after{content:"";position:absolute;inset:50% 12% auto;height:2px;background:#ff5a45}
+#start{position:absolute;inset:0;width:100%;background:none;color:#fff;z-index:1}
+#msg{min-height:48px;margin:10px 0}
+ul{list-style:none;margin:0;padding:0}li{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;background:var(--panel);border-radius:6px;padding:4px 4px 4px 12px;margin-bottom:6px}
+li button{min-height:44px;padding:0 12px;font-size:14px;font-weight:400}
+.k{display:block;text-align:center;line-height:52px;border-radius:6px;border:1px solid var(--dim);text-decoration:none;margin-top:14px}
+#foot{position:fixed;inset:auto 0 0;background:var(--bg);padding:10px 16px 16px;border-top:1px solid var(--dim)}#go{display:block;width:100%;max-width:608px;margin:auto;border-radius:6px}
+[hidden]{display:none!important}
+</style></head><body>
+<div id="mode" role="group" aria-label="使う場面"><button data-m="want">本屋で照合</button><button data-m="have">手元の紙の本</button></div>
+<div id="cam"><video id="v" playsinline muted></video><button id="start">カメラを始める</button></div>
+<p id="msg" aria-live="polite"></p>
+<ul id="list"></ul>
+<a class="k" id="search">バーコードがない本を書名で探す</a>
+<div id="foot" hidden><button id="go"></button></div>
+<script>{
+const GAS = 'https://script.google.com/macros/s/AKfycbzXJ_70cdqKZs3xrDi5w9MQ3WJnpltREOMHVZTsEhDQ2oAzzPMsulT_txI2apDx33NX/exec';
+const MAX = 30, $ = i => document.getElementById(i);
+const isIsbn = s => /^97[89]\d{10}$/.test(s) && [...s].reduce((n, c, i) => n + c * (i % 2 ? 3 : 1), 0) % 10 === 0;
+const say = t => { $('msg').textContent = t; };
+let S = { mode: 'want', want: [], have: [] }, stream = null, last = '';
+try { S = Object.assign(S, JSON.parse(localStorage.getItem('scan'))); } catch {}
+const save = () => { try { localStorage.setItem('scan', JSON.stringify(S)); } catch {} };
+
+// 登録用のページから戻ったとき：#have-done=ISBN,… の本を一覧から外す
+const h = location.hash.match(/^#(want|have)(?:-done=([\d,]*))?$/);
+if (h) {
+  S.mode = h[1];
+  const done = (h[2] || '').split(',');
+  S[h[1]] = S[h[1]].filter(b => !done.includes(b.n));
+  history.replaceState(null, '', location.pathname); save();
+}
+
+function send() {
+  const L = S[S.mode].slice(0, MAX);
+  if (!L.length) return;
+  if (!navigator.onLine) return say('通信できません。読んだ本は残してあるので、つながってから押してください。');
+  stop(); location.href = GAS + '?m=' + S.mode + '&i=' + L.map(b => b.n).join(',');
+}
+function draw() {
+  const L = S[S.mode], have = S.mode === 'have';
+  document.querySelectorAll('#mode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === S.mode));
+  $('list').replaceChildren(...L.slice().reverse().map(b => {
+    const li = document.createElement('li'), t = document.createElement('span'), x = document.createElement('button');
+    t.textContent = b.t || b.n; x.textContent = '消す'; x.setAttribute('aria-label', (b.t || b.n) + 'を消す');
+    x.onclick = () => { S[S.mode] = L.filter(o => o !== b); last = ''; save(); draw(); };
+    li.append(t, x); return li;
+  }));
+  $('foot').hidden = !L.length;
+  $('go').textContent = Math.min(L.length, MAX) + '冊を' + (have ? '確認して登録へ' : '本棚と照合') + (L.length > MAX ? '（残りは次に）' : '');
+  $('search').href = GAS + '?m=' + S.mode;
+}
+async function title(b) {
+  try {
+    const r = (await (await fetch('https://api.openbd.jp/v1/get?isbn=' + b.n)).json())[0];
+    if (r) { b.t = r.summary.title; save(); draw(); }
+  } catch {}
+}
+function found(n) {
+  const L = S[S.mode];
+  if (n === last) return;
+  last = n;
+  if (navigator.vibrate) navigator.vibrate(80);
+  if (L.some(b => b.n === n)) say('この本は、もう一覧にあります。');
+  else {
+    const b = { n, t: '' }; L.push(b); save(); draw();
+    if (S.mode === 'have') { say(L.length + '冊読みました。続けて写せます。'); title(b); }
+  }
+  if (S.mode === 'want') { say('本棚と照合します…'); send(); }
+}
+function stop() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; $('v').srcObject = null; $('start').hidden = false;
+}
+async function start() {
+  if (stream) return;
+  try {
+    if (!('BarcodeDetector' in window) || !(await BarcodeDetector.getSupportedFormats()).includes('ean_13')) return say('このブラウザではバーコードを読めません。下の「書名で探す」を使ってください。');
+    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } } });
+    if (stream || document.hidden) return s.getTracks().forEach(t => t.stop());
+    stream = s; $('v').srcObject = s; await $('v').play();
+  } catch (e) { stop(); return say(e.name === 'NotAllowedError' ? 'カメラが許可されていません。「カメラを始める」を押して許可してください。' : 'カメラを使えません（' + e.name + '）。'); }
+  $('start').hidden = true; say('本の裏の、978で始まる上のバーコードを写してください。');
+  const d = new BarcodeDetector({ formats: ['ean_13'] }), mine = stream;
+  while (stream === mine) {
+    try { const c = (await d.detect($('v'))).find(c => isIsbn(c.rawValue)); if (c && stream === mine) found(c.rawValue); } catch {}
+    await new Promise(r => setTimeout(r, 150));
+  }
+}
+$('mode').onclick = e => { const m = e.target.dataset.m; if (m) { S.mode = m; last = ''; save(); draw(); start(); } };
+$('start').onclick = start; $('go').onclick = send;
+document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else start(); });
+addEventListener('pageshow', e => { if (e.persisted) { last = ''; try { S = Object.assign(S, JSON.parse(localStorage.getItem('scan'))); } catch {} draw(); start(); } });
+draw(); start();
+}</script></body></html>
