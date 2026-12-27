@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Audibleで開く</title>
+<!-- audible.html#商品番号 でその本を、audible.html#q=書名 で検索結果を、AndroidのAudibleアプリで開く。# の後ろなので、サーバーには送られない。 -->
+<style>
+:root{color-scheme:light dark}
+body{margin:0;min-height:100vh;display:grid;place-content:center;gap:16px;padding:24px;text-align:center;font:16px/1.6 sans-serif;background:light-dark(#f4f1ea,#191615);color:light-dark(#211a17,#f1ebe4)}
+a{display:block;padding:14px 32px;border:1px solid;border-radius:6px;color:inherit;text-decoration:none;font-weight:700}
+#go{font-size:20px;background:light-dark(#211a17,#f1ebe4);color:light-dark(#fff,#191615)}
+[hidden]{display:none}
+</style></head><body>
+<a id="go" hidden>Audibleアプリで開く</a>
+<a id="web" hidden>ブラウザで開く</a>
+<p id="ng" hidden>本の番号がありません。</p>
+<script>
+const $ = i => document.getElementById(i);
+let h = location.hash.slice(1), path = '';
+try { h = decodeURIComponent(h); } catch {}
+if (/^[A-Z0-9]{10}$/.test(h)) path = 'pd/' + h;
+else if (/^q=./.test(h)) path = 'search?keywords=' + encodeURIComponent(h.slice(2));
+if (path) {
+  const web = 'https://www.audible.co.jp/' + path;
+  const app = 'intent://www.audible.co.jp/' + path + '#Intent;scheme=https;package=com.audible.application;S.browser_fallback_url=' + encodeURIComponent(web) + ';end';
+  $('go').href = app;
+  $('web').href = web;
+  $('go').hidden = $('web').hidden = false;
+  if (/Android/.test(navigator.userAgent)) location.href = app;
+} else $('ng').hidden = false;
+</script></body></html>
