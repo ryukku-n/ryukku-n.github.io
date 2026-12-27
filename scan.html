@@ -54,6 +54,10 @@ if (h) {
   history.replaceState(null, '', location.pathname); save();
 }
 
+// 本棚の「図書館の貸出状況」から来たとき：#show=ISBN の本を、照合の画面ですぐ開く
+const one = (location.hash.match(/^#show=(\d{13})$/) || [])[1];
+if (one) { S.mode = 'want'; history.replaceState(null, '', location.pathname); save(); }
+
 function send() {
   const L = S[S.mode].slice(0, MAX);
   if (!L.length) return;
@@ -144,5 +148,5 @@ $('search').onclick = e => { e.preventDefault(); open('?m=' + S.mode); };
 $('start').onclick = start; $('go').onclick = send;
 document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else start(); });
 addEventListener('pageshow', e => { if (e.persisted) { last = ''; try { S = Object.assign(S, JSON.parse(localStorage.getItem('scan'))); } catch {} draw(); start(); } });
-draw(); start();
+draw(); if (one && isIsbn(one)) open('?m=want&i=' + one); else start();
 }</script></body></html>
