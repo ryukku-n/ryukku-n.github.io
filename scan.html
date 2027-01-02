@@ -21,19 +21,22 @@ video{display:block;width:100%;height:100%;object-fit:cover}
 #msg{min-height:48px;margin:10px 0}
 ul{list-style:none;margin:0;padding:0}li{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;background:var(--panel);border-radius:6px;padding:4px 4px 4px 12px;margin-bottom:6px}
 li button{min-height:44px;padding:0 12px;font-size:14px;font-weight:400}
-.k{display:block;text-align:center;line-height:52px;border-radius:6px;border:1px solid var(--dim);text-decoration:none;margin-top:14px}
+.k{display:block;text-align:center;line-height:52px;border-radius:6px;border:1px solid var(--dim);text-decoration:none;margin:0 0 14px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;margin-bottom:8px}h1{font-size:20px;margin:0}.home{display:inline-flex;align-items:center;min-height:44px;color:inherit;font-weight:700}
+#bar{position:absolute;inset:0 0 auto;height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid var(--dim)}#box #bar button{border:0;background:none;padding:0;min-height:44px;font-size:16px}
 #foot{position:fixed;inset:auto 0 0;background:var(--bg);padding:10px 16px 16px;border-top:1px solid var(--dim)}#go{display:block;width:100%;max-width:608px;margin:auto;border-radius:6px}
 #box{position:fixed;inset:0;z-index:5;background:var(--bg);display:grid;place-content:center;justify-items:stretch;gap:12px;padding:24px;text-align:center}
-#box iframe{position:absolute;inset:0;width:100%;height:100%;border:0}#box button{border:1px solid var(--ink);border-radius:6px;padding:0 16px}
+#box iframe{position:absolute;inset:52px 0 0;width:100%;height:calc(100% - 52px);border:0}#box button{border:1px solid var(--ink);border-radius:6px;padding:0 16px}
 [hidden]{display:none!important}
 </style></head><body>
-<div id="mode" role="group" aria-label="使う場面"><button data-m="want">本屋で照合</button><button data-m="have">手元の紙の本</button></div>
+<header><h1>本を登録</h1><a class="home" href="https://claude.ai/artifact/3qCibRcwus5gZRxpCxJ3wx">本棚に戻る</a></header>
+<div id="mode" role="group" aria-label="登録する本"><button data-m="have">持っている紙の本</button><button data-m="want">読みたい本</button></div>
 <div id="cam"><video id="v" playsinline muted></video><button id="start">カメラを始める</button></div>
 <p id="msg" aria-live="polite"></p>
+<a class="k" id="search">バーコードがない本は、書名かISBNで</a>
 <ul id="list"></ul>
-<a class="k" id="search">バーコードがない本を入れる（ISBN・書名）</a>
 <button class="k" id="inside" style="width:100%" hidden>登録の画面を、この画面の中で開くようにする</button>
-<div id="box" hidden><p id="bmsg" aria-live="polite"></p><button id="full" hidden>別の画面で開く</button><button id="retry" hidden>もう一度ためす</button></div>
+<div id="box" hidden><div id="bar"><button id="bk">← スキャンに戻る</button><a class="home" href="https://claude.ai/artifact/3qCibRcwus5gZRxpCxJ3wx">本棚に戻る</a></div><p id="bmsg" aria-live="polite"></p><button id="full" hidden>別の画面で開く</button><button id="retry" hidden>もう一度ためす</button></div>
 <div id="foot" hidden><button id="go"></button></div>
 <script>{
 const GAS = 'https://script.google.com/macros/s/AKfycbzXJ_70cdqKZs3xrDi5w9MQ3WJnpltREOMHVZTsEhDQ2oAzzPMsulT_txI2apDx33NX/exec';
@@ -94,11 +97,19 @@ function fail() {
 addEventListener('message', e => {
   if (!frame || !e.data || e.data.shelf !== 1 || !/^https:\/\/[\w-]+\.googleusercontent\.com$/.test(e.origin)) return;
   if (e.data.ready) { clearTimeout(timer); frame.onload = null; frame.style.visibility = ''; }
+  if (Array.isArray(e.data.done)) { S[S.mode] = S[S.mode].filter(b => !e.data.done.includes(b.n)); save(); } // 登録がすんだ本
   if (Array.isArray(e.data.next)) { S[S.mode] = S[S.mode].filter(b => !e.data.next.includes(b.n)); save(); history.back(); }
 });
-addEventListener('popstate', () => { if (jump()) return; if (!$('box').hidden) { shut(); draw(); start(); } });
+addEventListener('popstate', () => { if (jump()) return; if (!$('box').hidden) { shut(); draw(); start(); if (S.mode === 'have' && S.have.length) say('まだ登録していない本の一覧です。登録がすんだ本は「消す」で外せます。'); } });
 $('full').onclick = () => { S.full = true; save(); location.href = GAS + now; };
 $('retry').onclick = () => open(now);
+// 照合だけの「読みたい本」は、画面を離れたら一覧から外す。「持っている紙の本」は、登録がまだの本をなくさないように残す
+function leave() {
+  if (S.mode === 'want') { const sent = ((now.match(/[?&]i=([\d,]+)/) || [])[1] || '').split(','); S.want = S.want.filter(b => !sent.includes(b.n)); save(); }
+}
+$('bk').onclick = () => { leave(); history.back(); };
+// 本棚から開いた画面なら閉じて本棚に戻る。閉じられないときは、本棚を開く
+document.querySelectorAll('.home').forEach(a => { a.onclick = e => { e.preventDefault(); if (!$('box').hidden) leave(); window.close(); setTimeout(() => { location.href = a.href; }, 200); }; });
 $('inside').onclick = () => { S.full = false; save(); draw(); };
 function draw() {
   const L = S[S.mode], have = S.mode === 'have';
@@ -138,7 +149,7 @@ function stop() {
 async function start() {
   if (stream || !$('box').hidden) return;
   try {
-    if (!('BarcodeDetector' in window) || !(await BarcodeDetector.getSupportedFormats()).includes('ean_13')) return say('このブラウザではバーコードを読めません。下の「バーコードがない本を入れる」を使ってください。');
+    if (!('BarcodeDetector' in window) || !(await BarcodeDetector.getSupportedFormats()).includes('ean_13')) return say('このブラウザではバーコードを読めません。下の「書名かISBNで」を使ってください。');
     const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } } });
     if (stream || document.hidden) return s.getTracks().forEach(t => t.stop());
     stream = s; $('v').srcObject = s; await $('v').play();
